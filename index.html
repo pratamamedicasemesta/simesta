@@ -492,7 +492,7 @@
   }
   // Mode GitHub Pages: panggilan dikirim ke Aplikasi Web Apps Script lewat fetch (text/plain agar tanpa preflight CORS).
   // Di dalam Apps Script sendiri (google.script.run tersedia) halaman yang sama tetap jalan seperti biasa.
-  const API_URL = window.SIMESTA_API_URL || 'https://script.google.com/macros/s/AKfycbxGmKjQ8ANKJI8UY-mb9Iqo7nEzlqF_YoLFpk845KIOCKyOK4szB1FbG6exOCuTRh0Q/exec';
+  const API_URL = window.SIMESTA_API_URL || 'https://script.google.com/macros/s/AKfycbyQqIyWZ5g3C8lbJ95KCNh3llwLtrg4EmraPBuhndCzekd5awAeUVI_H58fKkUJaZum/exec';
   function raw(fn, args) {
     return new Promise((res, rej) => {
       busy(true);
