@@ -281,6 +281,16 @@
     #printArea .pr-foot{margin-top:18px;font-size:10px;color:#64748b}
     #dbTable td:last-child,#dbTable th:last-child{position:sticky;right:0;background:#fff;box-shadow:-6px 0 8px -6px rgba(0,0,0,.15)}
     #dbTable td:not(.kd):not(.act):not(.dt):not(.st):not(.num):not(.tel){white-space:normal;word-break:normal;overflow-wrap:break-word;min-width:120px}
+    .keep-room{display:flex;gap:8px;align-items:center;background:#f1f8f3;border:1px solid #bbe5c8;border-radius:10px;padding:9px 12px;margin-bottom:12px;font-size:13px;color:#14532d}
+    .keep-room input{width:auto}
+    table.t.tidy.fview tr.fold td{background:#f1f8f3;cursor:pointer;padding:8px 10px;font-weight:600}
+    table.t.tidy.fview tr.fold:hover td{background:#e3f1e8}
+    table.t.tidy.fview tr.fold.f1 td{background:#e6f3ea;color:#14532d;font-weight:700}
+    table.t.tidy.fview tr.fold.f2 .fold-b{margin-left:24px}
+    table.t.tidy.fview tr.frow td:first-child{padding-left:48px}
+    .fold-b{background:none;border:0;font:inherit;color:inherit;cursor:pointer;padding:0;display:inline-flex;gap:6px;align-items:center;text-align:left}
+    .fold-c{width:12px;color:#166534}
+    .fold-n{font-weight:400;color:#64748b;font-size:12px;margin-left:2px}
     #printArea .pr-right table.pr-meta{margin-left:auto}
     .rep-sub{margin:16px 0 6px;font-weight:700;color:var(--primary-dark)}
     .info-sm{font-size:11.5px;color:#166534}
@@ -386,7 +396,7 @@
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   const monthStart = () => today().slice(0, 8) + '01';
   const trunc = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n) + '…' : s; };
-  const UI_REV = 13, NEED_CODE_REV = 14;   // revisi tampilan; revisi minimum Code.gs yang dibutuhkan
+  const UI_REV = 14, NEED_CODE_REV = 15;   // revisi tampilan; revisi minimum Code.gs yang dibutuhkan
   const SEP = '. ';   // pemisah kode dan nama (mis. "K.01. Alat Medis")
   const MAX_BYTES = 10 * 1024 * 1024;
   const PAGE = 15;
@@ -649,12 +659,15 @@
       } }, extra)
   ];
   // Perkiraan nomor berikutnya (server yang menetapkan nomor final): KATEGORI.JENIS.URUT, mis. G.01.01.001.001
-  const nextNoAset = jenis => {
-    const p = jenis + '.';
+  const nextUrut = jenis => {
+    const p = jenis + '.', used = {};
     let mx = 0;
-    D.aset.forEach(a => { if (String(a.no_aset).indexOf(p) === 0) mx = Math.max(mx, parseInt(String(a.no_aset).slice(p.length), 10) || 0); });
-    return p + ('000' + (mx + 1)).slice(-3);
+    D.aset.forEach(a => { if (String(a.no_aset).indexOf(p) === 0) { const n = parseInt(String(a.no_aset).slice(p.length), 10) || 0; used[n] = 1; mx = Math.max(mx, n); } });
+    let n = mx + 1;
+    if (n > 999) { n = 1; while (used[n] && n < 999) n++; }
+    return ('000' + n).slice(-3);
   };
+  const nextNoAset = jenis => jenis + '.' + nextUrut(jenis);
 
   const nextKodeBmhp = jenis => {
     const p = jenis + '.';
@@ -862,6 +875,7 @@
     },
     Aset: {
       icon: '📦', title: 'Inventaris', dk: 'aset', key: 'id', dateField: 'tgl_perolehan', inTitle: 'Input Inventaris',
+      folder: { kat: 'kode_kategori', jen: 'kode_jenis', katL: c => lbl.kategori(c), jenL: c => lbl.jenis(c), sort: r => r.no_aset, unit: 'aset' },
       docTitle: 'PROFIL BARANG', docNo: r => r.no_aset, fileLabels: { file: 'Foto / dokumen', file_nota: 'Nota / faktur / kuitansi' },
       fields: [
         { n: 'kode_kategori', l: 'Kategori', t: 'select', opts: 'kategori', req: 1, ph: '— Pilih kategori —' },
@@ -871,12 +885,14 @@
           info: v => v ? 'No. Aset berikutnya (perkiraan): ' + esc(nextNoAset(v)) : '',
           fill: v => {
             const j = by(D.jenis, 'kode_jenis', v);
-            if (!j) return { no_aset: '' };
-            const cur = (($('#f_nama_aset') || {}).value || '').trim(), m = { no_aset: nextNoAset(v) };
+            if (!j) return { no_aset: '', _urut: '' };
+            const cur = (($('#f_nama_aset') || {}).value || '').trim(), m = { no_aset: nextNoAset(v), _urut: nextUrut(v) };
             if (!cur || D.jenis.some(x => x.nama_jenis === cur)) m.nama_aset = j.nama_jenis;
             return m;
           } },
-        { n: 'no_aset', l: 'No. Aset', t: 'text', ro: 1, ph: 'Otomatis setelah jenis dipilih', hint: 'Otomatis: Kategori.Jenis.No Urut, mis. G.01.01.001.001. Mengganti jenis saat ubah data membentuk nomor baru.' },
+        { n: 'no_aset', l: 'No. Aset', t: 'text', ro: 1, ph: 'Terbentuk setelah jenis dipilih', hint: 'Format Kategori.Jenis.No Urut, mis. G.01.01.001.001.' },
+        { n: '_urut', l: 'No. Urut (3 digit terakhir)', t: 'text', virt: 1, num: 1, max: 3, ph: '001', init: rec => rec.no_aset ? String(rec.no_aset).slice(-3) : '',
+          hint: 'Terisi otomatis dengan nomor kosong berikutnya, boleh diganti manual (001–999). Nomor yang sudah dipakai pada jenis yang sama akan ditolak.' },
         { n: 'nama_aset', l: 'Nama Aset', t: 'text', req: 1, full: 1 },
         { n: 'merek', l: 'Merek', t: 'text' },
         { n: 'tipe', l: 'Tipe / Model', t: 'text' },
@@ -1038,6 +1054,7 @@
     },
     BMHP: {
       icon: '💊', title: 'BMHP', dk: 'bmhp', key: 'id', dateField: 'tgl_masuk', inTitle: 'Input BMHP',
+      folder: { kat: 'kode_kat_bmhp', jen: 'kode_jenis_bmhp', katL: c => lbl.katbmhp(c), jenL: c => lbl.jenisbmhp(c), sort: r => r.kode_bmhp, unit: 'BMHP' },
       docTitle: 'KARTU STOK BMHP', docNo: r => r.kode_bmhp, fileLabels: { file_nota: 'Nota / faktur' },
       fields: [
         { n: 'kode_kat_bmhp', l: 'Kategori BMHP', t: 'select', opts: 'katBmhp', req: 1, ph: '— Pilih kategori —', hint: 'Kategori BMHP ditambah di menu Master → Kategori BMHP.' },
@@ -1181,7 +1198,7 @@
         (v ? '<small>File saat ini: ' + fileLink(v) + '</small>' : '');
     } else {
       inp = '<input type="' + f.t + '" id="' + id + '" class="form-control" value="' + esc(v) + '"' + (req ? ' required' : '') + (ro || f.ro ? ' readonly' : '') +
-        (f.ph ? ' placeholder="' + esc(f.ph) + '"' : '') + (f.num ? ' inputmode="numeric"' : '') + (f.t === 'number' ? ' min="0" max="100"' : '') + (f.dl ? ' list="dl_' + f.n + '" autocomplete="off"' : '') + '>' +
+        (f.ph ? ' placeholder="' + esc(f.ph) + '"' : '') + (f.num ? ' inputmode="numeric"' : '') + (f.max ? ' maxlength="' + f.max + '"' : '') + (f.t === 'number' ? ' min="0" max="100"' : '') + (f.dl ? ' list="dl_' + f.n + '" autocomplete="off"' : '') + '>' +
         (f.dl ? '<datalist id="dl_' + f.n + '">' + dlNames(f.dl).map(x => '<option value="' + esc(x) + '"></option>').join('') + '</datalist>' : '');
     }
     return '<div class="fg' + (f.full ? ' full' : '') + '"><label for="' + id + '">' + esc(f.l) + (req ? ' *' : '') + '</label>' + inp + (f.hint ? '<small>' + esc(f.hint) + '</small>' : '') + '</div>';
@@ -1209,6 +1226,24 @@
       let touched = !!mm.value;
       mm.addEventListener('input', () => { touched = true; });
       kat.addEventListener('change', () => { const k = by(D.kategori, 'kode_kategori', kat.value); if (!touched) mm.value = k && k.masa_manfaat ? k.masa_manfaat : ''; });
+      // No. Urut manual: nomor lengkap ikut berubah, dan bentrok dengan aset lain langsung terlihat
+      const ur = $('#f__urut'), no = $('#f_no_aset'), jn = $('#f_kode_jenis'), exId = mode === 'update' ? rec.id : null;
+      ur.insertAdjacentHTML('afterend', '<small class="info-sm" id="inf__urut"></small>');
+      const uinf = $('#inf__urut');
+      const syncUrut = () => {
+        const j = jn.value, u = (ur.value || '').trim();
+        if (!j) { no.value = ''; uinf.textContent = ''; return; }
+        if (!u) { no.value = ''; uinf.style.color = ''; uinf.textContent = 'Kosong: sistem memakai nomor kosong berikutnya.'; return; }
+        if (!/^\d{1,3}$/.test(u) || +u < 1) { no.value = ''; uinf.style.color = '#b91c1c'; uinf.textContent = '⚠️ Isi angka 001–999.'; return; }
+        no.value = j + '.' + ('000' + u).slice(-3);
+        const dup = D.aset.find(a => a.no_aset === no.value && a.id !== exId);
+        uinf.style.color = dup ? '#b91c1c' : '#166534';
+        uinf.textContent = dup ? '⚠️ Sudah dipakai: ' + dup.nama_aset + '. Pilih nomor lain.' : '✔ Nomor tersedia.';
+      };
+      ur.addEventListener('input', syncUrut);
+      ur.addEventListener('change', syncUrut);
+      ur.addEventListener('blur', () => { if (/^\d{1,3}$/.test(ur.value.trim()) && +ur.value > 0) { ur.value = ('000' + ur.value.trim()).slice(-3); syncUrut(); } });
+      if (mode === 'update') jn.addEventListener('change', () => { ur.value = jn.value === rec.kode_jenis ? String(rec.no_aset || '').slice(-3) : (jn.value ? nextUrut(jn.value) : ''); syncUrut(); });
     }
     def.fields.forEach(f => {
       if (f.t !== 'select') return;
@@ -1250,13 +1285,19 @@
         if (locked) out[f.n] = rec[f.n];
         if (f.req && !out[f.n] && !locked) { Swal.fire('Belum lengkap', 'Kolom "' + f.l.replace(/\s*\(.*$/, '') + '" wajib diisi.', 'warning'); return; }
       }
+      if (tbl === 'Aset') {
+        const u = ($('#f__urut').value || '').trim();
+        if (u && !(/^\d{1,3}$/.test(u) && +u >= 1)) { Swal.fire('No. Urut tidak valid', 'Isi 3 digit terakhir No. Aset dengan angka 001–999.', 'warning'); return; }
+        if (mode === 'update' && out.kode_jenis === rec.kode_jenis && u === String(rec.no_aset || '').slice(-3)) out.no_aset = rec.no_aset;
+        else out.no_aset = u ? out.kode_jenis + '.' + ('000' + u).slice(-3) : '';
+      }
       if (mode === 'update') out[def.key] = rec[def.key];
       const btn = form.querySelector('button[type=submit]');
       btn.disabled = true;
       try {
         const res = await call('saveRecord', tbl, out, files, mode);
         applyData(res.data);
-        toast(mode === 'update' ? 'Perubahan tersimpan' : 'Data tersimpan');
+        toast(mode === 'update' ? 'Perubahan tersimpan' : (tbl === 'Aset' && res.saved ? 'Tersimpan: ' + res.saved.no_aset : 'Data tersimpan'));
         onDone(res);
       } catch (err) { showErr(err); btn.disabled = false; }
     });
@@ -1392,16 +1433,23 @@
   }
 
   /* ====================== HALAMAN INPUT ====================== */
-  function renderInput(tbl) {
+  let keepRoom = true;   // Input Inventaris: pertahankan ruangan setelah simpan
+  function renderInput(tbl, keep) {
     if (tbl === 'Opname') return renderOpnameInput();
     const def = DEFS[tbl];
+    const roomBar = tbl === 'Aset' ? '<label class="keep-room"><input type="checkbox" id="keepRoom"' + (keepRoom ? ' checked' : '') + '> 📍 <b>Input per ruangan</b>: setelah simpan, Lantai, Ruangan, dan Unit Pengguna tetap terisi untuk aset berikutnya.</label>' : '';
     $('#view').innerHTML = '<div class="panel"><div class="panel-head"><h4>' + def.icon + ' ' + esc(def.inTitle) + '</h4>' +
-      (menuOk(tbl, 'L') ? '<button class="btn btn-outline btn-sm" data-go="db:' + tbl + '">Lihat Database →</button>' : '') + '</div><div class="panel-body">' + formHtml(tbl, {}, 'create', false) + '</div></div>';
-    wireForm(tbl, {}, 'create', () => renderInput(tbl));
+      (menuOk(tbl, 'L') ? '<button class="btn btn-outline btn-sm" data-go="db:' + tbl + '">Lihat Database →</button>' : '') + '</div><div class="panel-body">' + roomBar + formHtml(tbl, keep || {}, 'create', false) + '</div></div>';
+    const kr = $('#keepRoom');
+    if (kr) kr.addEventListener('change', () => { keepRoom = kr.checked; });
+    wireForm(tbl, keep || {}, 'create', res => {
+      if (tbl === 'Aset' && keepRoom && res && res.saved) renderInput(tbl, { kode_lokasi: res.saved.kode_lokasi, kode_unit: res.saved.kode_unit });
+      else renderInput(tbl);
+    });
   }
 
   /* ====================== HALAMAN DATABASE ====================== */
-  function dbState(tbl) { return dbS[tbl] || (dbS[tbl] = { q: '', f: {}, from: '', to: '', page: 1 }); }
+  function dbState(tbl) { return dbS[tbl] || (dbS[tbl] = { q: '', f: {}, from: '', to: '', page: 1, open: {} }); }
   function prepCache(tbl) {
     cache.depth = {};
     if (tbl === 'Lokasi') lokasiList().forEach(x => { cache.depth[x.u.kode_lokasi] = x.depth; });
@@ -1474,13 +1522,13 @@
       (menuOk(tbl, 'C') && !def.noPrintList ? '<button class="btn btn-outline btn-sm" data-act="print-list" data-t="' + tbl + '">🖨️ Cetak Daftar</button>' : '') +
       '<button class="btn btn-outline btn-sm" data-act="export" data-t="' + tbl + '">⬇ Ekspor CSV</button></div></div>' +
       '<div class="panel-body"><div class="filters">' + fh + '</div>' +
-      '<div class="btn-row" style="margin-bottom:10px"><button class="btn btn-outline btn-sm" data-act="reset-filter" data-t="' + tbl + '">Reset filter</button><span id="dbInfo" class="muted" style="align-self:center;font-size:12px"></span></div>' +
+      '<div class="btn-row" style="margin-bottom:10px"><button class="btn btn-outline btn-sm" data-act="reset-filter" data-t="' + tbl + '">Reset filter</button>' + (def.folder ? '<button class="btn btn-outline btn-sm" data-act="fold-all" data-t="' + tbl + '" data-v="1">📂 Buka semua</button><button class="btn btn-outline btn-sm" data-act="fold-all" data-t="' + tbl + '" data-v="0">📁 Tutup semua</button>' : '') + '<span id="dbInfo" class="muted" style="align-self:center;font-size:12px"></span></div>' +
       '<div class="table-responsive"><table class="t" id="dbTable"></table></div><div class="pager" id="dbPager"></div></div></div>';
-    $('#dbq').addEventListener('input', e => { S.q = e.target.value; S.page = 1; renderDbBody(tbl); });
-    document.querySelectorAll('[data-fl]').forEach(el => el.addEventListener('change', e => { S.f[el.dataset.fl] = e.target.value; S.page = 1; renderDbBody(tbl); }));
+    $('#dbq').addEventListener('input', e => { S.q = e.target.value; S.page = 1; S.open = {}; renderDbBody(tbl); });
+    document.querySelectorAll('[data-fl]').forEach(el => el.addEventListener('change', e => { S.f[el.dataset.fl] = e.target.value; S.page = 1; S.open = {}; renderDbBody(tbl); }));
     if (def.dateField) {
-      $('#dbFrom').addEventListener('change', e => { S.from = e.target.value; S.page = 1; renderDbBody(tbl); });
-      $('#dbTo').addEventListener('change', e => { S.to = e.target.value; S.page = 1; renderDbBody(tbl); });
+      $('#dbFrom').addEventListener('change', e => { S.from = e.target.value; S.page = 1; S.open = {}; renderDbBody(tbl); });
+      $('#dbTo').addEventListener('change', e => { S.to = e.target.value; S.page = 1; S.open = {}; renderDbBody(tbl); });
     }
     renderDbBody(tbl);
   }
@@ -1488,6 +1536,7 @@
     const def = DEFS[tbl], S = dbState(tbl);
     prepCache(tbl);
     const rows = filteredRows(tbl);
+    if (def.folder) return renderFolderBody(tbl, rows);
     const pages = Math.max(1, Math.ceil(rows.length / PAGE));
     if (S.page > pages) S.page = pages;
     const slice = rows.slice((S.page - 1) * PAGE, S.page * PAGE);
@@ -1506,6 +1555,62 @@
     $('#dbPager').innerHTML = '<span>Halaman ' + S.page + ' / ' + pages + '</span><div class="btn-row">' +
       '<button class="btn btn-outline btn-sm" data-act="page" data-t="' + tbl + '" data-p="' + (S.page - 1) + '"' + (S.page <= 1 ? ' disabled' : '') + '>‹ Sebelumnya</button>' +
       '<button class="btn btn-outline btn-sm" data-act="page" data-t="' + tbl + '" data-p="' + (S.page + 1) + '"' + (S.page >= pages ? ' disabled' : '') + '>Berikutnya ›</button></div>';
+  }
+
+  /* ---- Tampilan folder: Kategori → Jenis → baris (khusus layar; cetak & CSV tetap datar) ---- */
+  const folderFilt = S => !!S.q.trim() || Object.keys(S.f).some(k => S.f[k]) || !!S.from || !!S.to;
+  const folderOpen = (S, key) => S.open[key] === undefined ? folderFilt(S) : !!S.open[key];
+  const folderKey = (r, F) => (r[F.kat] || '_none') + '|' + (r[F.jen] || '_none');
+  const folderCmp = (a, b) => a === '_none' ? (b === '_none' ? 0 : 1) : b === '_none' ? -1 : natCmp(a, b);
+  function folderTree(tbl, rows) {
+    const F = DEFS[tbl].folder, kats = {};
+    rows.forEach(r => {
+      const k = r[F.kat] || '_none', j = r[F.jen] || '_none';
+      const K = kats[k] || (kats[k] = { n: 0, jen: {} });
+      (K.jen[j] || (K.jen[j] = [])).push(r);
+      K.n++;
+    });
+    return kats;
+  }
+  function renderFolderBody(tbl, rows) {
+    const def = DEFS[tbl], S = dbState(tbl), F = def.folder, vcols = def.cols;
+    const showAct = !def.master || rows.some(r => canEdit(tbl, r) || canDel(tbl, r));
+    const ncol = vcols.length + (showAct ? 1 : 0);
+    const kats = folderTree(tbl, rows);
+    let h = '<thead><tr>' + vcols.map(c => '<th' + (c.cls ? ' class="' + c.cls + '"' : '') + '>' + esc(c.l) + '</th>').join('') + (showAct ? '<th class="act">Aksi</th>' : '') + '</tr></thead><tbody>';
+    const fRow = (lv, key, open, label, n) => '<tr class="fold f' + lv + '" data-act="fold" data-t="' + tbl + '" data-k="' + esc(key) + '"><td colspan="' + ncol + '"><button type="button" class="fold-b" data-act="fold" data-t="' + tbl + '" data-k="' + esc(key) + '" aria-expanded="' + open + '"><span class="fold-c">' + (open ? '▾' : '▸') + '</span><span>' + (open ? '📂' : '📁') + '</span><span>' + esc(label) + '</span><span class="fold-n">(' + n + ' ' + F.unit + ')</span></button></td></tr>';
+    const kk = Object.keys(kats).sort(folderCmp);
+    if (!kk.length) h += '<tr><td colspan="' + ncol + '" class="empty">Tidak ada data yang cocok.</td></tr>';
+    kk.forEach(k => {
+      const K = kats[k], ko = folderOpen(S, k);
+      h += fRow(1, k, ko, k === '_none' ? '(Tanpa kategori)' : F.katL(k), K.n);
+      if (!ko) return;
+      Object.keys(K.jen).sort(folderCmp).forEach(j => {
+        const list = K.jen[j], key = k + '|' + j, jo = folderOpen(S, key);
+        h += fRow(2, key, jo, j === '_none' ? '(Tanpa jenis)' : F.jenL(j), list.length);
+        if (!jo) return;
+        list.slice().sort((a, b) => natCmp(F.sort(a), F.sort(b))).forEach(r => {
+          h += '<tr class="frow">' + vcols.map(c => '<td' + (c.cls ? ' class="' + c.cls + '"' : '') + '>' + (c.h ? c.h(r) : esc(c.v(r))) + '</td>').join('');
+          if (showAct) h += '<td class="act"><div class="btn-row">' + rowActions(tbl, r) + '</div></td>';
+          h += '</tr>';
+        });
+      });
+    });
+    $('#dbTable').className = 't tidy fview';
+    $('#dbTable').innerHTML = h + '</tbody>';
+    $('#dbInfo').textContent = rows.length + ' dari ' + D[def.dk].length + ' data · klik folder untuk membuka';
+    $('#dbPager').innerHTML = '';
+  }
+  function foldToggle(tbl, key) {
+    const S = dbState(tbl);
+    S.open[key] = !folderOpen(S, key);
+    renderDbBody(tbl);
+  }
+  function foldAll(tbl, open) {
+    const S = dbState(tbl), F = DEFS[tbl].folder;
+    prepCache(tbl);
+    filteredRows(tbl).forEach(r => { S.open[r[F.kat] || '_none'] = open; S.open[folderKey(r, F)] = open; });
+    renderDbBody(tbl);
   }
   function downloadCsv(name, lines) {
     const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
@@ -2773,6 +2878,8 @@
       case 'del': confirmDelete(t, k); break;
       case 'export': exportCsv(t); break;
       case 'page': dbState(t).page = +b.dataset.p; renderDbBody(t); break;
+      case 'fold': foldToggle(t, k); break;
+      case 'fold-all': foldAll(t, b.dataset.v === '1'); break;
       case 'reset-filter': dbS[t] = null; renderDb(t); break;
       case 'reset-form': renderInput(state.route.slice(3)); break;
       case 'print': openPrintRec(t, k); break;
