@@ -281,6 +281,13 @@
     #printArea .pr-foot{margin-top:18px;font-size:10px;color:#64748b}
     #dbTable td:last-child,#dbTable th:last-child{position:sticky;right:0;background:#fff;box-shadow:-6px 0 8px -6px rgba(0,0,0,.15)}
     #dbTable td:not(.kd):not(.act):not(.dt):not(.st):not(.num):not(.tel){white-space:normal;word-break:normal;overflow-wrap:break-word;min-width:120px}
+    table.t tr.ft td{background:#e6f3ea;color:#14532d;font-weight:700}
+    table.t.tidy.fview tr.fold.f3 .fold-b{margin-left:48px}
+    table.t.tidy.fview tr.fold.f3 td{background:#f8fbf9;font-weight:600}
+    table.t.tidy.fview.asr tr.frow td:first-child{padding-left:76px}
+    table.t.tidy.fview td.rp,table.t.tidy.fview th.rp{text-align:right;white-space:nowrap}
+    table.t.tidy.fview.asr tr.fold td.rp{font-weight:600}
+    table.t.tidy.fview.asr tr.ft td{background:#e6f3ea;color:#14532d}
     .keep-room{display:flex;gap:8px;align-items:center;background:#f1f8f3;border:1px solid #bbe5c8;border-radius:10px;padding:9px 12px;margin-bottom:12px;font-size:13px;color:#14532d}
     .keep-room input{width:auto}
     table.t.tidy.fview tr.fold td{background:#f1f8f3;cursor:pointer;padding:8px 10px;font-weight:600}
@@ -396,7 +403,7 @@
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   const monthStart = () => today().slice(0, 8) + '01';
   const trunc = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n) + '…' : s; };
-  const UI_REV = 14, NEED_CODE_REV = 15;   // revisi tampilan; revisi minimum Code.gs yang dibutuhkan
+  const UI_REV = 15, NEED_CODE_REV = 16;   // revisi tampilan; revisi minimum Code.gs yang dibutuhkan
   const SEP = '. ';   // pemisah kode dan nama (mis. "K.01. Alat Medis")
   const MAX_BYTES = 10 * 1024 * 1024;
   const PAGE = 15;
@@ -1324,8 +1331,8 @@
     const ins = TRX.filter(t => menuFlags(t).indexOf('I') > -1 && menuOk(t, 'I'));
     if (ins.length) h += sec('Input') + ins.map(t => item('in:' + t, DEFS[t].icon, DEFS[t].inTitle)).join('');
     const dbs = TRX.filter(t => menuOk(t, 'L'));
-    if (dbs.length) h += sec('Data Base') + dbs.map(t => item('db:' + t, DEFS[t].icon, DEFS[t].dbTitle || DEFS[t].title)).join('');
-    const reps = REPORTS.filter(r => menuOk(r.perm, 'L'));
+    if (dbs.length) h += sec('Data Base') + dbs.map(t => item('db:' + t, DEFS[t].icon, DEFS[t].dbTitle || DEFS[t].title) + (t === 'Aset' ? item('asr', '🏢', 'Aset Per Ruangan') : '')).join('');
+    const reps = REPORTS.filter(r => !r.hidden && menuOk(r.perm, 'L'));
     if (reps.length) h += sec('Laporan') + reps.map(r => item('lap:' + r.id, r.icon, r.title)).join('');
     const mts = MASTER.filter(t => menuOk(t, 'L'));
     if (mts.length) h += sec('Master') + mts.map(t => item('db:' + t, DEFS[t].icon, DEFS[t].title)).join('');
@@ -1341,7 +1348,8 @@
     if (r.indexOf('opn:') === 0) return menuOk('Opname', 'L');
     if (r.indexOf('in:') === 0) return TRX.indexOf(r.slice(3)) > -1 && menuFlags(r.slice(3)).indexOf('I') > -1 && menuOk(r.slice(3), 'I');
     if (r.indexOf('db:') === 0) return (TRX.indexOf(r.slice(3)) > -1 || MASTER.indexOf(r.slice(3)) > -1) && menuOk(r.slice(3), 'L');
-    if (r.indexOf('lap:') === 0) { const R = REPORTS.find(x => x.id === r.slice(4)); return !!R && menuOk(R.perm, 'L'); }
+    if (r === 'asr') return menuOk('Aset', 'L');
+    if (r.indexOf('lap:') === 0) { const R = REPORTS.find(x => x.id === r.slice(4)); return !!R && !R.hidden && menuOk(R.perm, 'L'); }
     return false;
   }
   function defaultRoute() {
@@ -1357,6 +1365,7 @@
   function routeInfo(r) {
     if (r === 'none') return ['SIMESTA', 'Belum ada menu yang diaktifkan'];
     if (r === 'dashboard') return ['Dashboard', 'Ringkasan inventaris Klinik Semesta Medica'];
+    if (r === 'asr') return ['Aset Per Ruangan', 'Inventaris aktif menurut lantai, ruangan, dan kategori, lengkap dengan nilai perolehan dan nilai buku'];
     if (r === 'akun') return ['Manajemen Akun', 'Kelola pengguna, hak akses, dan lihat log aktivitas'];
     if (r === 'pengaturan') return ['Pengaturan Cetak', 'Kop surat, kota, dan penandatangan bawaan'];
     if (r.indexOf('lap:') === 0) { const R = REPORTS.find(x => x.id === r.slice(4)); return ['Laporan ' + (R ? R.title : ''), R ? R.desc : '']; }
@@ -1379,6 +1388,7 @@
     else if (r.indexOf('in:') === 0) renderInput(r.slice(3));
     else if (r.indexOf('db:') === 0) renderDb(r.slice(3));
     else if (r.indexOf('lap:') === 0) renderReport(r.slice(4));
+    else if (r === 'asr') renderAsetRuangan();
     else if (r === 'none') $('#view').innerHTML = '<div class="panel"><div class="panel-body empty">Belum ada menu yang diaktifkan untuk akun Anda. Hubungi Admin untuk mengatur Atur Akses.</div></div>';
     else go('dashboard');
     window.scrollTo(0, 0);
@@ -1400,10 +1410,11 @@
     const bmhpWarn = D.bmhp.filter(b => stokStatus(b) !== 'Aman');
     const kpi = (c, r, t, n, s) => '<div class="kpi ' + c + '" data-go="' + r + '"><span>' + t + '</span><h4>' + n + '</h4><small>' + s + '</small></div>';
     const can = (t, f) => menuOk(t, f || 'L') ? 'db:' + t : 'dashboard';
-    const catRows = D.kategori.slice().sort((a, b) => natCmp(a.kode_kategori, b.kode_kategori)).map(k => {
+    let catRows = D.kategori.slice().sort((a, b) => natCmp(a.kode_kategori, b.kode_kategori)).map(k => {
       const xs = live.filter(a => a.kode_kategori === k.kode_kategori);
-      return xs.length ? '<tr><td>' + esc(lbl.kategori(k.kode_kategori)) + '</td><td class="num">' + xs.length + '</td><td>' + esc(rupiah(xs.reduce((s, a) => s + (+a.harga_perolehan || 0), 0))) + '</td></tr>' : '';
+      return xs.length ? '<tr><td>' + esc(lbl.kategori(k.kode_kategori)) + '</td><td class="num">' + xs.length + '</td><td>' + esc(rupiah(sumN(xs, a => a.harga_perolehan))) + '</td><td>' + esc(rupiah(sumN(xs, nilaiBuku))) + '</td></tr>' : '';
     }).join('');
+    if (catRows) catRows += '<tr class="ft"><td>Total Keseluruhan</td><td class="num">' + live.length + '</td><td>' + esc(rupiah(perolehan)) + '</td><td>' + esc(rupiah(buku)) + '</td></tr>';
     const newRows = all.slice(-8).reverse().map(a => '<tr><td>' + esc(a.no_aset) + '</td><td>' + esc(trunc(a.nama_aset, 40)) + '</td><td>' + esc(trunc(lbl.lokasi(a.kode_lokasi), 30)) + '</td><td>' + badge(a.kondisi, kdCls(a.kondisi)) + '</td></tr>').join('');
     const jatuhRows = jatuh.slice(0, 6).map(p => '<tr><td>' + esc(fmtId(p.tgl_berikutnya)) + '</td><td>' + esc(trunc(lbl.aset(p.id_aset), 40)) + '</td><td>' + esc(p.jenis) + '</td></tr>').join('');
     const bmhpRows = bmhpWarn.slice(0, 6).map(b => '<tr><td>' + esc(trunc(b.nama_bmhp, 36)) + '</td><td class="num">' + esc(b.stok + ' ' + b.satuan) + '</td><td>' + badge(stokStatus(b), stokCls(stokStatus(b))) + '</td></tr>').join('');
@@ -1422,8 +1433,8 @@
       kpi('r', can('BMHP'), 'BMHP Perlu Perhatian', bmhpWarn.length, 'menipis / habis / kedaluwarsa') +
       kpi('', can('BMHP'), 'Jenis BMHP', D.bmhp.length, 'terdaftar di persediaan') + '</div>' +
       '<div class="two-col">' +
-      '<div class="panel"><div class="panel-head"><h4>🏷️ Aset per Kategori</h4></div><div class="panel-body"><div class="table-responsive"><table class="t"><thead><tr><th>Kategori</th><th>Jumlah</th><th>Nilai Perolehan</th></tr></thead><tbody>' +
-      (catRows || '<tr><td colspan="3" class="empty">Belum ada aset.</td></tr>') + '</tbody></table></div></div></div>' +
+      '<div class="panel"><div class="panel-head"><h4>🏷️ Aset per Kategori</h4></div><div class="panel-body"><div class="table-responsive"><table class="t"><thead><tr><th>Kategori</th><th>Jumlah</th><th>Nilai Perolehan</th><th>Nilai Buku</th></tr></thead><tbody>' +
+      (catRows || '<tr><td colspan="4" class="empty">Belum ada aset.</td></tr>') + '</tbody></table></div></div></div>' +
       '<div class="panel"><div class="panel-head"><h4>🆕 Inventaris Terbaru</h4></div><div class="panel-body"><div class="table-responsive"><table class="t"><thead><tr><th>No. Aset</th><th>Nama</th><th>Ruangan</th><th>Kondisi</th></tr></thead><tbody>' +
       (newRows || '<tr><td colspan="4" class="empty">Belum ada aset.</td></tr>') + '</tbody></table></div></div></div>' +
       '<div class="panel"><div class="panel-head"><h4>🛠️ Pemeliharaan Jatuh Tempo</h4></div><div class="panel-body"><div class="table-responsive"><table class="t"><thead><tr><th>Jadwal</th><th>Aset</th><th>Jenis</th></tr></thead><tbody>' +
@@ -1611,6 +1622,120 @@
     prepCache(tbl);
     filteredRows(tbl).forEach(r => { S.open[r[F.kat] || '_none'] = open; S.open[folderKey(r, F)] = open; });
     renderDbBody(tbl);
+  }
+
+  /* ====================== ASET PER RUANGAN (Lantai → Ruangan → Kategori → aset) ====================== */
+  const asrS = { q: '', lantai: '', kode_kategori: '', open: {} };
+  const asrP = () => ({ q: asrS.q, lantai: asrS.lantai, kode_kategori: asrS.kode_kategori });
+  const asrFilt = p => !!(String(p.q || '').trim() || p.lantai || p.kode_kategori);
+  function asrRows(p) {
+    const q = String(p.q || '').trim().toLowerCase();
+    return asetAktif().filter(a => (!p.kode_kategori || a.kode_kategori === p.kode_kategori) && (!p.lantai || topLokasi(a.kode_lokasi) === p.lantai) &&
+      (!q || [a.no_aset, a.nama_aset, a.merek, a.tipe, lbl.lokasi(a.kode_lokasi), lbl.kategori(a.kode_kategori)].join(' ').toLowerCase().indexOf(q) > -1));
+  }
+  function asrTree(rows) {
+    const T = {};
+    rows.forEach(a => {
+      const r = a.kode_lokasi || '_none', l = r === '_none' ? '_none' : (topLokasi(r) || r);
+      const L = T[l] || (T[l] = { rows: [], ruang: {} }), R = L.ruang[r] || (L.ruang[r] = { rows: [], kat: {} });
+      const k = a.kode_kategori || '_none';
+      (R.kat[k] || (R.kat[k] = [])).push(a);
+      R.rows.push(a); L.rows.push(a);
+    });
+    return T;
+  }
+  const asrCmp = (a, b) => a === '_none' ? (b === '_none' ? 0 : 1) : b === '_none' ? -1 : natCmp(a, b);
+  const asrLbl = c => c === '_none' ? '(Tanpa ruangan)' : lbl.lokasi(c);
+  const asrHp = xs => sumN(xs, a => a.harga_perolehan);
+  const asrNb = xs => sumN(xs, nilaiBuku);
+  const asrOpen = key => asrS.open[key] === undefined ? asrFilt(asrP()) : !!asrS.open[key];
+  function renderAsetRuangan() {
+    $('#view').innerHTML =
+      '<div class="panel"><div class="panel-head"><h4>🏢 Aset Per Ruangan</h4><div class="btn-row">' +
+      (menuOk('Aset', 'C') ? '<button class="btn btn-outline btn-sm" data-act="asr-print">🖨️ Cetak Daftar</button>' : '') +
+      '<button class="btn btn-outline btn-sm" data-act="asr-csv">⬇️ Ekspor CSV</button></div></div><div class="panel-body">' +
+      '<div class="filters">' +
+      '<div class="fg"><label for="asrQ">Pencarian</label><input id="asrQ" class="form-control" placeholder="Ketik kata kunci…" value="' + esc(asrS.q) + '"></div>' +
+      '<div class="fg"><label for="asrL">Lantai</label><select id="asrL" class="form-control"><option value="">Semua</option>' + lantaiOpts().map(o => '<option value="' + esc(o.v) + '"' + (o.v === asrS.lantai ? ' selected' : '') + '>' + esc(o.l) + '</option>').join('') + '</select></div>' +
+      '<div class="fg"><label for="asrK">Kategori</label><select id="asrK" class="form-control"><option value="">Semua</option>' + D.kategori.slice().sort((a, b) => natCmp(a.kode_kategori, b.kode_kategori)).map(k => '<option value="' + esc(k.kode_kategori) + '"' + (k.kode_kategori === asrS.kode_kategori ? ' selected' : '') + '>' + esc(lbl.kategori(k.kode_kategori)) + '</option>').join('') + '</select></div></div>' +
+      '<div class="btn-row" style="margin:6px 0 12px"><button class="btn btn-outline btn-sm" data-act="asr-reset">Reset filter</button><button class="btn btn-outline btn-sm" data-act="asr-all" data-v="1">📂 Buka semua</button><button class="btn btn-outline btn-sm" data-act="asr-all" data-v="0">📁 Tutup semua</button><span id="asrInfo" class="muted" style="align-self:center;font-size:12px"></span></div>' +
+      '<div id="asrBody"></div></div></div>';
+    const reflow = () => { asrS.open = {}; asrBody(); };
+    $('#asrQ').addEventListener('input', e => { asrS.q = e.target.value; reflow(); });
+    $('#asrL').addEventListener('change', e => { asrS.lantai = e.target.value; reflow(); });
+    $('#asrK').addEventListener('change', e => { asrS.kode_kategori = e.target.value; reflow(); });
+    asrBody();
+  }
+  function asrBody() {
+    const rows = asrRows(asrP()), T = asrTree(rows);
+    const kpi = (c, t, n, sub) => '<div class="kpi ' + c + '"><span>' + t + '</span><h4>' + n + '</h4><small>' + sub + '</small></div>';
+    const money = xs => '<td class="rp">' + esc(rupiah(asrHp(xs))) + '</td><td class="rp">' + esc(rupiah(asrNb(xs))) + '</td>';
+    const fRow = (lv, key, open, label, xs) => '<tr class="fold f' + lv + '" data-act="asr-fold" data-k="' + esc(key) + '"><td colspan="5"><button type="button" class="fold-b" data-act="asr-fold" data-k="' + esc(key) + '" aria-expanded="' + open + '"><span class="fold-c">' + (open ? '▾' : '▸') + '</span><span>' + (open ? '📂' : '📁') + '</span><span>' + esc(label) + '</span><span class="fold-n">(' + xs.length + ' aset)</span></button></td>' + money(xs) + '<td></td></tr>';
+    let h = '<div class="kpi-grid" style="margin-bottom:12px">' + kpi('', 'Total Aset Aktif', rows.length, 'sesuai filter yang tampil') + kpi('g', 'Nilai Perolehan', rupiah(asrHp(rows)), 'saat dibeli') + kpi('g', 'Nilai Buku (estimasi)', rupiah(asrNb(rows)), 'nilai saat ini, penyusutan garis lurus') + '</div>';
+    h += '<div class="table-responsive"><table class="t tidy fview asr"><thead><tr><th class="kd">No. Aset</th><th class="nm">Nama Aset</th><th class="st">Kondisi</th><th class="st">Status</th><th class="dt">Tgl Perolehan</th><th class="rp">Nilai Perolehan</th><th class="rp">Nilai Buku</th><th class="act">Aksi</th></tr></thead><tbody>';
+    const ll = Object.keys(T).sort(asrCmp);
+    if (!ll.length) h += '<tr><td colspan="8" class="empty">Tidak ada aset aktif yang cocok.</td></tr>';
+    ll.forEach(l => {
+      const L = T[l], lk = 'L|' + l, lo = asrOpen(lk);
+      h += fRow(1, lk, lo, asrLbl(l), L.rows);
+      if (!lo) return;
+      Object.keys(L.ruang).sort(asrCmp).forEach(r => {
+        const R = L.ruang[r], rk = 'R|' + r, ro = asrOpen(rk);
+        h += fRow(2, rk, ro, asrLbl(r), R.rows);
+        if (!ro) return;
+        Object.keys(R.kat).sort(asrCmp).forEach(k => {
+          const xs = R.kat[k], kk = 'K|' + r + '|' + k, ko = asrOpen(kk);
+          h += fRow(3, kk, ko, k === '_none' ? '(Tanpa kategori)' : lbl.kategori(k), xs);
+          if (!ko) return;
+          asetSorted(xs).forEach(a => {
+            h += '<tr class="frow"><td class="kd">' + esc(a.no_aset) + '</td><td class="nm"><strong>' + esc(a.nama_aset) + '</strong>' + (a.merek || a.tipe ? '<br><small class="muted">' + esc(merekTipe(a)) + '</small>' : '') + '</td><td class="st">' + badge(a.kondisi, kdCls(a.kondisi)) + '</td><td class="st">' + badge(a.status, stCls(a.status)) + '</td><td class="dt">' + esc(a.tgl_perolehan || '-') + '</td><td class="rp">' + esc(rupiah(a.harga_perolehan)) + '</td><td class="rp">' + esc(rupiah(nilaiBuku(a))) + '</td><td class="act"><div class="btn-row">' + rowActions('Aset', a) + '</div></td></tr>';
+          });
+        });
+      });
+    });
+    if (rows.length) h += '<tr class="ft"><td colspan="5">TOTAL KESELURUHAN (' + rows.length + ' aset)</td>' + money(rows) + '<td></td></tr>';
+    $('#asrBody').innerHTML = h + '</tbody></table></div>';
+    $('#asrInfo').textContent = rows.length + ' dari ' + asetAktif().length + ' aset aktif · klik folder untuk membuka';
+  }
+  function asrKeys() {
+    const keys = [];
+    const T = asrTree(asrRows(asrP()));
+    Object.keys(T).forEach(l => { keys.push('L|' + l); Object.keys(T[l].ruang).forEach(r => { keys.push('R|' + r); Object.keys(T[l].ruang[r].kat).forEach(k => keys.push('K|' + r + '|' + k)); }); });
+    return keys;
+  }
+  function asrRep(p) {
+    const rows = asrRows(p), T = asrTree(rows);
+    const head = ['NO', 'No. Aset', 'Nama Aset', 'Kategori', 'Kondisi', 'Tgl Perolehan', 'Nilai Perolehan', 'Nilai Buku'], nw = [0, 1, 4, 5, 6, 7];
+    const sections = [];
+    Object.keys(T).sort(asrCmp).forEach(l => {
+      Object.keys(T[l].ruang).sort(asrCmp).forEach(r => {
+        const xs = T[l].ruang[r].rows.slice().sort((a, b) => natCmp(a.kode_kategori, b.kode_kategori) || natCmp(a.no_aset, b.no_aset));
+        sections.push({ sub: (l === r ? asrLbl(l) : asrLbl(l) + ' › ' + asrLbl(r)) + ' — ' + xs.length + ' aset', head: head, nw: nw,
+          rows: xs.map((a, i) => [i + 1, a.no_aset, a.nama_aset + (a.merek || a.tipe ? ' (' + merekTipe(a) + ')' : ''), lbl.kategori(a.kode_kategori), a.kondisi, a.tgl_perolehan ? fmtId(a.tgl_perolehan) : '-', rupiah(a.harga_perolehan), rupiah(nilaiBuku(a))]),
+          foot: [['Total ruangan (' + xs.length + ' aset)', 6], [rupiah(asrHp(xs)), 1], [rupiah(asrNb(xs)), 1]] });
+      });
+    });
+    const ls = Object.keys(T).sort(asrCmp);
+    sections.push({ sub: 'Rekapitulasi per Lantai', head: ['NO', 'Lantai', 'Jumlah Aset', 'Nilai Perolehan', 'Nilai Buku'], nw: [0, 2, 3, 4],
+      rows: ls.map((l, i) => [i + 1, asrLbl(l), T[l].rows.length, rupiah(asrHp(T[l].rows)), rupiah(asrNb(T[l].rows))]),
+      foot: [['TOTAL KESELURUHAN', 2], [rows.length, 1], [rupiah(asrHp(rows)), 1], [rupiah(asrNb(rows)), 1]] });
+    const cak = [p.lantai ? 'Lantai ' + lbl.lokasi(p.lantai) : '', p.kode_kategori ? 'Kategori ' + lbl.kategori(p.kode_kategori) : '', String(p.q || '').trim() ? 'kata kunci "' + String(p.q).trim() + '"' : ''].filter(Boolean).join(' · ');
+    return { title: 'DAFTAR ASET PER RUANGAN', orient: 'landscape', legend: true, scope: cak, cakupan: cak || 'Semua aset aktif', sections: sections,
+      note: 'Hanya aset aktif (tidak dihapuskan). Nilai buku = penyusutan garis lurus tanpa nilai sisa, dihitung per bulan sejak tanggal perolehan (estimasi).' };
+  }
+  function asrPrint() {
+    const R = REPORTS.find(x => x.id === 'aset_ruangan'), p = asrP(), n = asrRows(p).length;
+    if (!n) { Swal.fire('Tidak ada data', 'Tidak ada aset yang tampil untuk dicetak.', 'info'); return; }
+    repS[R.id] = Object.assign({}, p);
+    openPrintModal('Aset', 'Daftar aset per ruangan', 'lap:aset_ruangan', () => buildRep(R), n, { k: 'lap', id: R.id, p: Object.assign({}, p) });
+  }
+  function asrCsv() {
+    const rows = asrRows(asrP());
+    const lines = ['Lantai,Ruangan,Kategori,No. Aset,Nama Aset,Merek / Tipe,Kondisi,Status,Tgl Perolehan,Nilai Perolehan,Nilai Buku'];
+    rows.slice().sort((a, b) => asrCmp(topLokasi(a.kode_lokasi) || '_none', topLokasi(b.kode_lokasi) || '_none') || asrCmp(a.kode_lokasi || '_none', b.kode_lokasi || '_none') || natCmp(a.kode_kategori, b.kode_kategori) || natCmp(a.no_aset, b.no_aset)).forEach(a =>
+      lines.push([asrLbl(topLokasi(a.kode_lokasi) || '_none'), asrLbl(a.kode_lokasi || '_none'), lbl.kategori(a.kode_kategori), a.no_aset, a.nama_aset, merekTipe(a), a.kondisi, a.status, a.tgl_perolehan || '', Math.round(+a.harga_perolehan || 0), nilaiBuku(a)].map(csvQ).join(',')));
+    lines.push(['TOTAL KESELURUHAN (' + rows.length + ' aset)', '', '', '', '', '', '', '', '', Math.round(asrHp(rows)), asrNb(rows)].map(csvQ).join(','));
+    downloadCsv('SIMESTA_AsetPerRuangan_' + today() + '.csv', lines);
   }
   function downloadCsv(name, lines) {
     const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
@@ -2311,6 +2436,9 @@
   const P_SAMPAI = (def) => ({ n: 'sampai', l: 'Tanggal sampai', t: 'date', def: def });
 
   const REPORTS = [
+    { id: 'aset_ruangan', hidden: 1, perm: 'Aset', icon: '🏢', title: 'Aset Per Ruangan', desc: 'Inventaris aktif per lantai, ruangan, dan kategori',
+      params: [{ n: 'q', l: 'Pencarian' }, { n: 'lantai', l: 'Lantai' }, { n: 'kode_kategori', l: 'Kategori' }],
+      build: p => asrRep(p) },
     { id: 'inventaris', perm: 'LapAset', icon: '📦', title: 'Inventaris', desc: 'Daftar seluruh inventaris aset',
       params: [P_KAT, P_JENIS, P_LOK, P_UNIT, { n: 'kondisi', l: 'Kondisi', opts: KONDISI }, { n: 'status', l: 'Status', opts: STATUS_ASET }],
       build: p => {
@@ -2879,6 +3007,11 @@
       case 'export': exportCsv(t); break;
       case 'page': dbState(t).page = +b.dataset.p; renderDbBody(t); break;
       case 'fold': foldToggle(t, k); break;
+      case 'asr-fold': asrS.open[k] = !asrOpen(k); asrBody(); break;
+      case 'asr-all': { const o = b.dataset.v === '1'; asrKeys().forEach(x => { asrS.open[x] = o; }); asrBody(); break; }
+      case 'asr-reset': asrS.q = ''; asrS.lantai = ''; asrS.kode_kategori = ''; asrS.open = {}; renderAsetRuangan(); break;
+      case 'asr-print': asrPrint(); break;
+      case 'asr-csv': asrCsv(); break;
       case 'fold-all': foldAll(t, b.dataset.v === '1'); break;
       case 'reset-filter': dbS[t] = null; renderDb(t); break;
       case 'reset-form': renderInput(state.route.slice(3)); break;
